@@ -8,11 +8,15 @@ A 60-second vertical (1080×1920) 80s New Age space-magic fantasy video,
 100% procedural and original — no borrowed clips, music, or artwork.
 
 The Star-Catcher: a hooded traveller whose robe is sewn with living stars
-and who carries a crescent staff. She opens the video by catching a
+and who carries a crescent staff. Her robe is graded from shadow to
+warm light with a thin gold rim light, and starlight glints inside her
+hood, so she reads as a designed character, not a flat silhouette. She
+opens the video by catching a
 falling star in her bare hand under a teal-gold nebula, then crosses a
 chrome bridge toward a magenta sigil, stands beneath a comet piercing a
-ringed planet, kneels as a giant crystal blooms open, dissolves her robe
-into a golden nebula, wakes a violet sigil that sets the stars spiralling,
+ringed planet, kneels as a giant crystal blooms open, dissolves the hem
+of her robe into a golden nebula of star particles, wakes a violet
+spiral galaxy and constellation map that sets the stars spiralling,
 steps through a chrome gate of cyan light — and ends radiant, holding the
 star aloft beneath a sigil halo. The soundtrack is a self-synthesised pad
 (slow Am–F–C–G chords with sparse bell arpeggios).

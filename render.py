@@ -94,8 +94,12 @@ def star4(d, cx, cy, r, color):
 
 
 # ---------------------------------------------------------------- traveller
-def draw_traveller(img, cx, fy, h, rim, robe, accent, pose="walk", t=0.0, seed=7):
-    """Hooded traveller with crescent staff. fy = feet y, h = height px."""
+def draw_traveller(img, cx, fy, h, rim, robe, accent, pose="walk", t=0.0, seed=7,
+                  dissolve=False):
+    """Hooded traveller with crescent staff. fy = feet y, h = height px.
+    Rim light + vertical robe gradation keep the traveller readable (no flat
+    black silhouette); dissolve=True frays the hem into visible star particles.
+    """
     rng = np.random.default_rng(seed)
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
@@ -105,16 +109,42 @@ def draw_traveller(img, cx, fy, h, rim, robe, accent, pose="walk", t=0.0, seed=7
     bob = math.sin(t * math.pi * 2) * h * 0.008
     fy = fy + bob
 
-    # cloak polygon
+    # cloak polygon (hem frays into a zigzag when dissolving)
     def X(f): return cx + f * h
     def Y(f): return fy + f * h
-    cloak = [(X(-0.13), Y(-0.78)), (X(0.13), Y(-0.78)), (X(0.20), Y(-0.45)),
-             (X(0.27), Y(0)), (X(-0.27), Y(0)), (X(-0.20), Y(-0.45))]
+    if dissolve:
+        hem_pts = []
+        for k in range(9):
+            fx = 0.27 - k * (0.54 / 8)
+            fyy = -0.13 if k % 2 == 1 else -0.01
+            hem_pts.append((X(fx), Y(fyy)))
+        cloak = [(X(-0.13), Y(-0.78)), (X(0.13), Y(-0.78)), (X(0.20), Y(-0.45))] \
+            + hem_pts + [(X(-0.20), Y(-0.45))]
+    else:
+        cloak = [(X(-0.13), Y(-0.78)), (X(0.13), Y(-0.78)), (X(0.20), Y(-0.45)),
+                 (X(0.27), Y(0)), (X(-0.27), Y(0)), (X(-0.20), Y(-0.45))]
     # rim light: slightly larger cloak behind + bright outline, blurred later
     rim_poly = [(x + 3, y) for (x, y) in cloak]
     gd.polygon(rim_poly, fill=rim + (160,))
     gd.line(cloak + [cloak[0]], fill=rim + (220,), width=5)
     d.polygon(cloak, fill=robe + (255,))
+    # vertical gradation on the robe: robe colour at the shoulders warming
+    # toward the accent at the hem, so the cloak is never flat black
+    top_c = np.array(robe, dtype=np.float32)
+    bot_c = np.clip(top_c * 0.45 + np.array(accent, dtype=np.float32) * 0.85, 0, 255)
+    gy = np.linspace(0, 1, H)[:, None, None]
+    grad_arr = top_c[None, None, :] * (1 - gy) + bot_c[None, None, :] * gy
+    grad_arr = np.repeat(grad_arr, W, axis=1)
+    grad_img = Image.fromarray(np.clip(grad_arr, 0, 255).astype(np.uint8)).convert("RGBA")
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).polygon(cloak, fill=200)
+    layer.paste(grad_img, (0, 0), mask)
+    # thin bright rim on both cloak edges (light-facing) so the silhouette
+    # reads as a designed character even at small size
+    d.line([(X(-0.13), Y(-0.78)), (X(-0.20), Y(-0.45)), (X(-0.27), Y(0))],
+           fill=rim + (255,), width=3)
+    d.line([(X(0.13), Y(-0.78)), (X(0.20), Y(-0.45)), (X(0.27), Y(0))],
+           fill=rim + (255,), width=3)
     # robe star pattern
     for _ in range(14):
         fx = rng.uniform(-0.22, 0.22)
@@ -127,10 +157,22 @@ def draw_traveller(img, cx, fy, h, rim, robe, accent, pose="walk", t=0.0, seed=7
     # hood + face
     hx, hy, hr = cx, Y(-0.86), 0.15 * h
     d.ellipse([hx - hr, hy - hr, hx + hr, hy + hr], fill=robe + (255,))
+    # rim light arc along the hood's lit edge
+    d.arc([hx - hr, hy - hr, hx + hr, hy + hr], start=200, end=340,
+          fill=rim + (255,), width=4)
+    gd.arc([hx - hr, hy - hr, hx + hr, hy + hr], start=200, end=340,
+           fill=rim + (200,), width=8)
     # face shadow
     fx, fyf = hx + 0.015 * h, hy + 0.01 * h
     d.ellipse([fx - 0.085 * h, fyf - 0.10 * h, fx + 0.085 * h, fyf + 0.10 * h],
               fill=(8, 6, 14, 255))
+    # starlight glinting inside the hood: the face is never an empty void
+    for (sfx, sfy, sr_) in ((-0.02, -0.055, 4.5), (0.055, 0.03, 3.5),
+                           (-0.05, 0.045, 3.0), (0.02, -0.01, 2.5)):
+        star4(d, hx + sfx * h, hy + sfy * h, sr_, (255, 240, 200, 235))
+        gd.ellipse([hx + sfx * h - sr_ * 2, hy + sfy * h - sr_ * 2,
+                    hx + sfx * h + sr_ * 2, hy + sfy * h + sr_ * 2],
+                   fill=(255, 230, 170, 160))
     # face half-lit by warm glow
     gd.ellipse([fx - 0.07 * h, fyf - 0.08 * h, fx + 0.085 * h, fyf + 0.06 * h],
                fill=(255, 200, 120, 130))
@@ -180,6 +222,31 @@ def draw_traveller(img, cx, fy, h, rim, robe, accent, pose="walk", t=0.0, seed=7
     glow = glow.filter(ImageFilter.GaussianBlur(6))
     img = screen(img, glow)
     img.paste(layer, (0, 0), layer)
+    if dissolve:
+        # lower third of the robe breaks into visible star particles:
+        # bright 4-point stars + glowing dots scattered over the hem zone
+        # and drifting below it, drawn ON TOP of the robe so the dissolve
+        # reads clearly in the mid-shot still
+        drng = np.random.default_rng(seed + 50)
+        dlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        dd = ImageDraw.Draw(dlay)
+        dg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        dgd = ImageDraw.Draw(dg)
+        for _ in range(64):
+            px = cx + drng.uniform(-0.30, 0.30) * h
+            py = fy + drng.uniform(-0.38, 0.06) * h
+            r = drng.uniform(2.0, 7.0)
+            col = (255, 210, 130, 235) if drng.random() < 0.6 else (255, 240, 210, 235)
+            if drng.random() < 0.35:
+                star4(dd, px, py, r * 1.6, col)
+                star4(dgd, px, py, r * 3.0, (255, 200, 110, 130))
+            else:
+                dd.ellipse([px - r, py - r, px + r, py + r], fill=col)
+                dgd.ellipse([px - r * 2, py - r * 2, px + r * 2, py + r * 2],
+                            fill=(255, 200, 110, 120))
+        dg = dg.filter(ImageFilter.GaussianBlur(4))
+        img = screen(img, dg)
+        img.paste(dlay, (0, 0), dlay)
     return img
 
 
@@ -211,6 +278,49 @@ def draw_sigil(img, cx, cy, r, color, angle_deg, t=0.0):
     glow = full.filter(ImageFilter.GaussianBlur(10))
     img = screen(img, glow)
     img.paste(full, (0, 0), full)
+    return img
+
+
+def draw_galaxy_spiral(img, cx, cy, r, color, t=0.0):
+    """Spiral galaxy + constellation map: two logarithmic arms of stars
+    winding into a bright core, with thin constellation lines joining the
+    brightest stars. Deliberately NOT a ring-and-triangle sigil."""
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    # bright core
+    gd.ellipse([cx - r * 0.30, cy - r * 0.30, cx + r * 0.30, cy + r * 0.30],
+               fill=color + (170,))
+    d.ellipse([cx - r * 0.13, cy - r * 0.13, cx + r * 0.13, cy + r * 0.13],
+              fill=(255, 250, 240, 255))
+    # two spiral arms: dots shrink and fade as they wind outward
+    bright = []
+    for arm in (0, 1):
+        for k in range(34):
+            f = k / 34
+            a = math.radians(arm * 180 + f * 300 + t * 40)
+            rr = r * (0.16 + 0.85 * f)
+            x = cx + math.cos(a) * rr
+            y = cy + math.sin(a) * rr * 0.62
+            sz = 7.5 * (1 - f * 0.7)
+            alpha = int(240 * (1 - f * 0.55))
+            col = color + (alpha,) if k % 3 else (255, 255, 255, alpha)
+            if k % 5 == 0 and f > 0.15:
+                bright.append((x, y))
+            if k % 4 == 0:
+                star4(d, x, y, sz, col)
+            else:
+                d.ellipse([x - sz / 2, y - sz / 2, x + sz / 2, y + sz / 2], fill=col)
+            gd.ellipse([x - sz, y - sz, x + sz, y + sz], fill=color + (70,))
+    # constellation lines joining the brightest arm stars
+    for k in range(len(bright) - 1):
+        d.line([bright[k], bright[k + 1]], fill=(255, 255, 255, 150), width=2)
+    for (x, y) in bright:
+        d.ellipse([x - 4, y - 4, x + 4, y + 4], fill=(255, 255, 255, 255))
+    glow = glow.filter(ImageFilter.GaussianBlur(8))
+    img = screen(img, glow)
+    img.paste(layer, (0, 0), layer)
     return img
 
 
@@ -354,7 +464,8 @@ def frame_shot(idx, t):
         img = zoom(SHOTS[4], t, 1.0, 1.06, 0.5, 0.5)
         img = particles(img, 21, 170, t, (255, 200, 110), (W * 0.15, H * 0.45, W * 0.85, H), 150)
         img = draw_traveller(img, W * 0.5, H * 0.90, 380, (255, 200, 110),
-                             (34, 22, 12), (255, 200, 110), "walk", t, seed=17)
+                             (34, 22, 12), (255, 200, 110), "walk", t, seed=17,
+                             dissolve=True)
         # golden glow rising from hem
         layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         gd = ImageDraw.Draw(layer)
@@ -364,9 +475,10 @@ def frame_shot(idx, t):
         img = screen(img, glow)
         return vignette(img)
     if idx == 5:
-        # VIOLET-NEON: sigil ignites, stars spiral around traveller
+        # VIOLET-NEON: a spiral galaxy + constellation map ignites above
+        # the traveller (motif differs from shot 2's ring sigil on purpose)
         img = zoom(SHOTS[5], t, 1.0, 1.05, 0.5, 0.5)
-        img = draw_sigil(img, W * 0.5, H * 0.38, 190, (255, 110, 230), 45, t)
+        img = draw_galaxy_spiral(img, W * 0.5, H * 0.36, 200, (255, 110, 230), t)
         # spiral stars
         layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
